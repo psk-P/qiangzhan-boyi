@@ -212,8 +212,13 @@ function actionText(a){
 function shootCount(p){return p.actions.filter(a=>a.type==='shoot').length;}
 function renderPanel(id){
   const p=G.P[id],el=$('#panel'+id);
+  const maskOpp=G.phase==='adjust'&&!(AI_MODE?id==='A':id===G.current);
   const slots=[0,1].map(i=>{
     const a=p.actions[i];
+    if(maskOpp){
+      const has=a||(p.pending&&i===p.actions.length);
+      return `<div class="slot${has?' filled':''}">${has?'？':'空'}</div>`;
+    }
     if(a)return `<div class="slot filled">${actionText(a)}</div>`;
     if(p.pending&&i===p.actions.length)return `<div class="slot filled">${p.pending.type==='reload'?'换弹':'绷带'} ${p.pending.left}s</div>`;
     return `<div class="slot">空</div>`;
@@ -284,6 +289,7 @@ function doAction(type,target,actorId){
   if(G.phase!=='adjust'||G.locked[id]||p.pending||p.actions.length>=2)return;
   if(type==='shoot'){
     if(p.bullets-shootCount(p)<=0){log('没有可用子弹');return;}
+    if(p.actions.some(a=>a.type==='shoot'&&a.target===target))return;
     p.actions.push({type:'shoot',target});
   }else if(type==='dodge'){
     if(p.actions.filter(a=>a.type==='dodge'&&a.target===target).length)return;
@@ -543,10 +549,16 @@ function aiChooseActions(){
     }
 
     if(canShootNow){
-      const r=Math.random();
-      const target=r<0.45?'head':r<0.72?'hand':'body';
-      actions.push({type:'shoot',target});
-      continue;
+      const used=actions.filter(a=>a.type==='shoot').map(a=>a.target);
+      const avail=['head','hand','body'].filter(t=>!used.includes(t));
+      if(avail.length){
+        const w={head:45,hand:27,body:28};
+        let r=Math.random()*avail.reduce((s,t)=>s+w[t],0);
+        let target=avail[avail.length-1];
+        for(const t of avail){r-=w[t];if(r<0){target=t;break;}}
+        actions.push({type:'shoot',target});
+        continue;
+      }
     }
 
     if(me.bullets-shots<=0&&(!me.handInjured||G.adjustLeft>8)){
@@ -596,7 +608,8 @@ function bindActions(){
       const p=G.P[G.current];
       if(AI_MODE&&G.current==='B')return;
       if(act==='shoot'){
-        chooseTarget('选择开枪部位',[{v:'head',t:'头'},{v:'hand',t:'手'},{v:'body',t:'身体'}],v=>doAction('shoot',v));
+        const used=p.actions.filter(a=>a.type==='shoot').map(a=>a.target);
+        chooseTarget('选择开枪部位',[{v:'head',t:'头'},{v:'hand',t:'手'},{v:'body',t:'身体'}].filter(o=>!used.includes(o.v)),v=>doAction('shoot',v));
       }else if(act==='dodge'){
         const opts=[{v:'head',t:'头'}];
         if(!p.handInjured)opts.push({v:'hand',t:'手'});

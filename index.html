@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>枪战博弈</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#07090d;color:#e6edf3;font-family:system-ui,sans-serif;touch-action:manipulation}
+#game{display:flex;flex-direction:column;height:100vh;max-width:1500px;margin:0 auto;position:relative;transition:transform .05s}
+#game.shake{animation:shake .3s}
+@keyframes shake{0%,100%{transform:translate(0,0)}20%{transform:translate(-6px,3px)}40%{transform:translate(5px,-4px)}60%{transform:translate(-4px,-2px)}80%{transform:translate(3px,4px)}}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 180px rgba(0,0,0,.9);z-index:5}
+body.danger::before{content:"";position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 120px rgba(248,81,73,.55);z-index:4;animation:dangerPulse .8s infinite}
+@keyframes dangerPulse{0%,100%{opacity:.35}50%{opacity:.9}}
+header{display:flex;justify-content:space-between;align-items:center;padding:5px 12px;background:#12161d;border-bottom:1px solid #2a323d;font-size:13px;gap:8px;z-index:6}
+header b{color:#58a6ff}
+header .t{font-variant-numeric:tabular-nums}
+header .urgent{color:#f85149;animation:urgentPulse .5s infinite}
+@keyframes urgentPulse{0%,100%{opacity:1}50%{opacity:.45}}
+#fullBtn{padding:4px 9px;font-size:11px;border-radius:6px;border:1px solid #30363d;background:#1c2128;color:#e6edf3;cursor:pointer}
+main{flex:1;display:flex;min-height:0;z-index:2}
+.player{width:240px;flex-shrink:0;padding:6px;display:flex;flex-direction:column;gap:5px;overflow:auto}
+.player.right{background:#0e1218}
+.stage{flex:1;display:flex;flex-direction:column;min-width:0;background:radial-gradient(circle at 50% 40%,#141a22,#090c11 70%);border-left:1px solid #2a323d;border-right:1px solid #2a323d;position:relative}
+.stage-top{display:flex;justify-content:space-between;align-items:center;padding:4px 10px;font-size:11px;border-bottom:1px solid #1f2630;background:#0d1117cc}
+.arena{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;position:relative;min-height:0;overflow:hidden}
+.panel{background:#12171f;border:1px solid #2a323d;border-radius:7px;padding:5px 6px}
+.slots{display:flex;gap:5px}
+.slot{flex:1;min-height:28px;border:1px dashed #2f3844;border-radius:5px;padding:2px;font-size:11px;display:flex;align-items:center;justify-content:center;text-align:center}
+.slot.filled{border-style:solid;border-color:#58a6ff;background:#17263a}
+.parts{display:flex;gap:4px}
+.part{flex:1;text-align:center;padding:4px;border-radius:5px;border:1px solid #2f3844;font-size:11px;position:relative;transition:.2s}
+.part.injured{border-color:#d29922;background:#2a2113}
+.part.bleeding{border-color:#f85149;background:#2a1313;animation:bleedPulse .9s infinite}
+.part.dead{border-color:#8b949e;background:#21262d;color:#8b949e}
+@keyframes bleedPulse{0%,100%{box-shadow:0 0 0 rgba(248,81,73,0)}50%{box-shadow:0 0 12px rgba(248,81,73,.6)}}
+.part .bar{height:3px;background:#2f3844;border-radius:2px;margin-top:3px;overflow:hidden}
+.part .bar>i{display:block;height:100%;background:#f85149;width:100%;transition:width .3s linear}
+.ammo{display:flex;gap:4px}
+.ammo span{width:10px;height:15px;background:#58a6ff;border-radius:2px}
+.ammo span.empty{background:#2f3844}
+footer{display:flex;gap:6px;padding:6px 10px;background:#12161d;border-top:1px solid #2a323d;justify-content:center;flex-wrap:wrap;z-index:6}
+footer button{padding:8px 16px;font-size:13px;border-radius:7px;border:1px solid #30363d;background:#1c2128;color:#e6edf3;cursor:pointer}
+footer button:hover:not(:disabled){background:#30363d}
+footer button:disabled{opacity:.35;cursor:not-allowed}
+footer button.lock{border-color:#238636;background:#14331a}
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:20;padding:20px;text-align:center}
+#overlay.show{display:flex}
+#overlay h2{margin:0;font-size:20px}
+#overlay .btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#overlay button{padding:10px 20px;font-size:15px;border-radius:8px;border:1px solid #30363d;background:#1c2128;color:#e6edf3;cursor:pointer}
+#overlay button:hover{background:#30363d}
+.log{height:54px;overflow:auto;padding:4px 10px;border-top:1px solid #1f2630;font-size:10px;color:#8b949e;background:#0a0d12}
+.log div{margin-bottom:2px}
+.tag{display:inline-block;padding:1px 5px;border-radius:4px;font-size:10px;background:#30363d}
+.tag.red{background:#5a1a1a;color:#ff7b72}
+.tag.yellow{background:#4a3a10;color:#e3b341}
+.tag.green{background:#1a3a1a;color:#7ee787}
+.small{font-size:10px;color:#8b949e}
+#phaseFlash{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:900;letter-spacing:6px;color:#fff;opacity:0;pointer-events:none;text-shadow:0 0 30px #58a6ff;transition:opacity .15s;z-index:3}
+#phaseFlash.show{opacity:.9;animation:pf .7s}
+@keyframes pf{0%{transform:scale(1.4);opacity:0}25%{opacity:.95}100%{transform:scale(1);opacity:0}}
+.fighter{position:relative;width:130px;height:165px;flex-shrink:0;transition:transform .25s,opacity .3s,filter .3s;animation:breathe 3.2s ease-in-out infinite}
+.fighter.B{transform:scaleX(-1)}
+@keyframes breathe{0%,100%{translate:0 0}50%{translate:0 -3px}}
+.fighter.dead{opacity:.35;filter:grayscale(1)}
+.fighter.A.dead{transform:rotate(18deg) translateY(26px)}
+.fighter.B.dead{transform:scaleX(-1) rotate(18deg) translateY(26px)}
+.fv{position:absolute;background:#232c38;border:2px solid #3d4a5c;transition:.15s}
+.fv.head{left:44px;top:5px;width:40px;height:40px;border-radius:50%}
+.fv.torso{left:34px;top:44px;width:60px;height:80px;border-radius:12px 12px 16px 16px}
+.fv.arm{left:82px;top:64px;width:48px;height:15px;border-radius:8px;transform-origin:left center}
+.fv.arm .gun{position:absolute;right:-24px;top:-4px;width:30px;height:9px;background:#11151b;border:1px solid #4a5568;border-radius:2px}
+.fv.arm .muzzle{position:absolute;right:-8px;top:-3px;width:10px;height:15px;border-radius:50%;background:transparent;transition:.05s}
+.fv.arm .muzzle.fire{background:radial-gradient(circle,#fff,#ffb347 45%,transparent 72%);box-shadow:0 0 20px #ffb347}
+.fv.injured{border-color:#d29922;background:#3a2f18}
+.fv.arm.injured{animation:tremble .12s infinite}
+@keyframes tremble{0%,100%{rotate:0deg}50%{rotate:-3deg}}
+.fv.bleeding{box-shadow:0 0 12px rgba(248,81,73,.8)}
+.fv.flash{background:#f85149!important;box-shadow:0 0 30px #f85149!important}
+.vs{font-size:11px;color:#4a5568;letter-spacing:2px}
+body.portrait-rotate #game{
+  position:fixed;
+  width:100vh;
+  height:100vw;
+  max-width:none;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%) rotate(90deg);
+  transform-origin:center center;
+}
+</style>
+</head>
+<body>
+<div id="game">
+  <header>
+    <div>回合 <b id="round">1</b></div>
+    <div id="phase">调整阶段</div>
+    <div>倒计时 <b id="timer" class="t">30</b>s</div>
+    <button id="fullBtn">切换方向</button>
+  </header>
+  <main>
+    <section class="player left" id="panelA"></section>
+    <section class="stage">
+      <div class="stage-top">
+        <div id="lockStatus"></div>
+        <div id="stageHint" class="small"></div>
+      </div>
+      <div class="arena">
+        <div class="fighter A" id="fighterA">
+          <div class="fv head" data-part="head"></div>
+          <div class="fv torso" data-part="body"></div>
+          <div class="fv arm" data-part="hand"><div class="gun"><div class="muzzle"></div></div></div>
+        </div>
+        <div class="vs">VS</div>
+        <div class="fighter B" id="fighterB">
+          <div class="fv head" data-part="head"></div>
+          <div class="fv torso" data-part="body"></div>
+          <div class="fv arm" data-part="hand"><div class="gun"><div class="muzzle"></div></div></div>
+        </div>
+        <div id="phaseFlash"></div>
+      </div>
+      <div class="log" id="log"></div>
+    </section>
+    <section class="player right" id="panelB"></section>
+  </main>
+  <footer id="actions">
+    <button data-act="shoot">开枪</button>
+    <button data-act="dodge">闪避</button>
+    <button data-act="reload">换弹</button>
+    <button data-act="bandage">绷带</button>
+    <button data-act="lock" class="lock">锁定行动</button>
+  </footer>
+</div>
+<div id="overlay"></div>
+<script>
+const $=s=>document.querySelector(s);
+const NAME={head:'头',hand:'手',body:'身体'};
+let AI_MODE=false;
+let lastOppTargets=[];
+let actx=null;
+let rotateOn=true;
+
+function updateOrientation(){
+  if(rotateOn && window.innerHeight > window.innerWidth){
+    document.body.classList.add('portrait-rotate');
+  }else{
+    document.body.classList.remove('portrait-rotate');
+  }
+}
+window.addEventListener('resize',updateOrientation);
+window.addEventListener('orientationchange',()=>setTimeout(updateOrientation,200));
+updateOrientation();
+
+$('#fullBtn').onclick=()=>{
+  rotateOn=!rotateOn;
+  updateOrientation();
+  try{
+    if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();
+  }catch(e){}
+};
+
+function initAudio(){try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();}catch(e){}}
+function tone(freq,dur,type,vol,delay=0,endFreq=freq){
+  if(!actx)return;const t=actx.currentTime+delay;
+  const o=actx.createOscillator(),g=actx.createGain();
+  o.type=type;o.frequency.setValueAtTime(freq,t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(1,endFreq),t+dur);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.01);
+  g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g).connect(actx.destination);o.start(t);o.stop(t+dur+.02);
+}
+function noise(dur,vol,filterFreq,delay=0){
+  if(!actx)return;const t=actx.currentTime+delay;
+  const len=Math.max(1,Math.floor(actx.sampleRate*dur));
+  const buf=actx.createBuffer(1,len,actx.sampleRate);const d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+  const src=actx.createBufferSource();src.buffer=buf;
+  const f=actx.createBiquadFilter();f.type='lowpass';f.frequency.value=filterFreq;
+  const g=actx.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  src.connect(f).connect(g).connect(actx.destination);src.start(t);
+}
+const sfx={
+  gunshot(){noise(.08,.4,1800);tone(140,.09,'sawtooth',.4,0,60);},
+  hitHead(){tone(90,.25,'sine',.5,0,30);noise(.06,.3,3500);},
+  hitHand(){tone(520,.08,'square',.25,0,180);noise(.05,.2,2600);},
+  hitBody(){tone(120,.16,'sine',.45,0,55);noise(.07,.18,600);},
+  tick(){tone(660,.06,'square',.14);},
+  tickUrgent(){tone(980,.07,'square',.22);},
+  heartbeat(){tone(60,.12,'sine',.22,0,40);tone(55,.12,'sine',.18,.16,35);},
+  phase(){tone(520,.16,'triangle',.2,0,760);},
+  death(){tone(160,.6,'sawtooth',.4,0,35);noise(.3,.2,500);},
+  lock(){tone(760,.05,'square',.14,0,620);},
+  bandage(){noise(.3,.15,900);tone(520,.15,'sine',.1,.25,780);}
+};
+
+const G={phase:'adjust',round:1,adjustLeft:30,startLeft:10,current:'A',
+  locked:{A:false,B:false},gameTime:0,timer:null,settling:false,over:false,
+  P:{A:mk('玩家A'),B:mk('玩家B')}};
+function mk(name){return{name,bullets:2,handInjured:false,bodyInjured:false,dead:false,
+  bleed:0,bleedParts:[],bleedBase:0,bleedStart:0,actions:[],dodges:[],pending:null,isAI:false};}
+function fmt(s){s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function log(t){const d=document.createElement('div');d.innerHTML=t;$('#log').appendChild(d);$('#log').scrollTop=1e9;}
+function actionText(a){
+  if(a.type==='shoot')return '开枪→'+NAME[a.target];
+  if(a.type==='dodge')return '闪避→'+NAME[a.target];
+  if(a.type==='reload')return '换弹';
+  if(a.type==='bandage')return '绷带→'+NAME[a.target];
+  return '';
+}
+function shootCount(p){return p.actions.filter(a=>a.type==='shoot').length;}
+function renderPanel(id){
+  const p=G.P[id],el=$('#panel'+id);
+  const slots=[0,1].map(i=>{
+    const a=p.actions[i];
+    if(a)return `<div class="slot filled">${actionText(a)}</div>`;
+    if(p.pending&&i===p.actions.length)return `<div class="slot filled">${p.pending.type==='reload'?'换弹':'绷带'} ${p.pending.left}s</div>`;
+    return `<div class="slot">空</div>`;
+  }).join('');
+  const part=(name,key)=>{
+    const dead=key==='head'&&p.dead;
+    const inj=key==='hand'?p.handInjured:key==='body'?p.bodyInjured:false;
+    const bleeding=p.bleedParts.includes(key);
+    const cls=dead?'dead':bleeding?'bleeding':inj?'injured':'';
+    let bar='';
+    if(bleeding&&p.bleed>0){
+      const base=key==='hand'?300:180;
+      bar=`<div class="bar"><i style="width:${Math.max(0,Math.min(100,p.bleed/base*100))}%"></i></div>`;
+    }
+    return `<div class="part ${cls}">${name}<div class="small">${dead?'死亡':bleeding?'流血 '+fmt(p.bleed):inj?'受伤':'正常'}</div>${bar}</div>`;
+  };
+  const ammo=[0,1].map(i=>`<span class="${i<p.bullets?'':'empty'}"></span>`).join('');
+  const aiTag=p.isAI?'<span class="tag">AI</span>':'';
+  el.innerHTML=`
+    <div class="panel"><b>${p.name}</b> ${aiTag} ${G.current===id&&G.phase==='adjust'&&!G.locked[id]&&!(AI_MODE&&id==='B')?'<span class="tag green">操作中</span>':''} ${p.dead?'<span class="tag red">死亡</span>':''}</div>
+    <div class="panel"><div class="small">行动槽（每槽2点）</div><div class="slots">${slots}</div></div>
+    <div class="panel"><div class="small">弹药 ${p.bullets}/2</div><div class="ammo">${ammo}</div></div>
+    <div class="panel"><div class="small">部位状态</div><div class="parts">${part('头','head')}${part('手','hand')}${part('身体','body')}</div></div>
+    <div class="panel"><div class="small">闪避：${p.dodges.length?p.dodges.map(d=>NAME[d]).join('、'):'无'}</div></div>
+  `;
+}
+function updateFighters(){
+  ['A','B'].forEach(id=>{
+    const p=G.P[id],el=$('#fighter'+id);
+    el.className='fighter '+id+(p.dead?' dead':'');
+    el.querySelectorAll('.fv').forEach(fv=>fv.classList.remove('injured','bleeding'));
+    if(p.handInjured)el.querySelector('.arm').classList.add('injured');
+    if(p.bodyInjured)el.querySelector('.torso').classList.add('injured');
+    if(p.bleedParts.includes('hand'))el.querySelector('.arm').classList.add('bleeding');
+    if(p.bleedParts.includes('body'))el.querySelector('.torso').classList.add('bleeding');
+  });
+  document.body.classList.toggle('danger',!!(G.P.A.bleedParts.length||G.P.B.bleedParts.length));
+}
+function render(){
+  $('#round').textContent=G.round;
+  $('#phase').textContent=G.phase==='adjust'?'调整阶段':G.phase==='start'?'开始阶段':'游戏结束';
+  const t=G.phase==='adjust'?G.adjustLeft:G.phase==='start'?G.startLeft:0;
+  const timerEl=$('#timer');timerEl.textContent=t;
+  timerEl.classList.toggle('urgent',t<=5&&G.phase!=='over');
+  renderPanel('A');renderPanel('B');updateFighters();
+  $('#lockStatus').innerHTML=`A：${G.locked.A?'已锁定':'未锁定'}　B：${G.locked.B?'已锁定':'未锁定'}`;
+  $('#stageHint').textContent=G.phase==='adjust'?'选择并锁定':'执行中';
+  const p=G.P[G.current];
+  const canAct=G.phase==='adjust'&&!G.locked[G.current]&&!G.settling&&!G.over&&!(AI_MODE&&G.current==='B');
+  document.querySelectorAll('#actions button').forEach(b=>{
+    const act=b.dataset.act;let dis=!canAct;
+    if(act==='shoot'&&p.bullets-shootCount(p)<=0)dis=true;
+    if(act==='bandage'&&!(p.handInjured||p.bodyInjured))dis=true;
+    if((act==='shoot'||act==='dodge'||act==='reload'||act==='bandage')&&(p.pending||p.actions.length>=2))dis=true;
+    b.disabled=dis;
+  });
+}
+function chooseTarget(title,options,cb){
+  const ov=$('#overlay');ov.className='show';
+  ov.innerHTML=`<h2>${title}</h2><div class="btns">${options.map(o=>`<button data-v="${o.v}">${o.t}</button>`).join('')}<button data-v="cancel">取消</button></div>`;
+  ov.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    ov.className='';ov.innerHTML='';
+    if(b.dataset.v!=='cancel')cb(b.dataset.v);
+  });
+}
+function doAction(type,target,actorId){
+  const id=actorId||G.current,p=G.P[id];
+  if(G.phase!=='adjust'||G.locked[id]||p.pending||p.actions.length>=2)return;
+  if(type==='shoot'){
+    if(p.bullets-shootCount(p)<=0){log('没有可用子弹');return;}
+    p.actions.push({type:'shoot',target});
+  }else if(type==='dodge'){
+    if(p.actions.filter(a=>a.type==='dodge'&&a.target===target).length)return;
+    p.actions.push({type:'dodge',target});
+  }else if(type==='reload'){
+    if(p.handInjured){p.pending={type:'reload',left:5};}
+    else{p.bullets=2;p.actions.push({type:'reload'});}
+  }else if(type==='bandage'){
+    if(p.handInjured){p.pending={type:'bandage',target,left:5};}
+    else{applyBandage(id,target);p.actions.push({type:'bandage',target});}
+  }
+  render();
+}
+function applyBandage(id,target){
+  const p=G.P[id];
+  p.bleedParts=p.bleedParts.filter(x=>x!==target);
+  if(target==='hand')p.handInjured=false;
+  if(target==='body')p.bodyInjured=false;
+  if(p.bleedParts.length===0){p.bleed=0;p.bleedBase=0;}
+  else{
+    const other=p.bleedParts[0];
+    const base=other==='hand'?300:180;
+    p.bleed=Math.max(0,base-(G.gameTime-p.bleedStart));
+  }
+  log(`${p.name} 治疗了${NAME[target]}`);
+  sfx.bandage();
+}
+function flashHit(id,part){
+  const el=$('#fighter'+id).querySelector('[data-part="'+part+'"]');
+  if(el){el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),420);}
+  const g=$('#game');g.classList.add('shake');setTimeout(()=>g.classList.remove('shake'),320);
+}
+function muzzleFlash(id){
+  const m=$('#fighter'+id+' .muzzle');
+  if(m){m.classList.add('fire');setTimeout(()=>m.classList.remove('fire'),140);}
+}
+function hurt(id,part){
+  const p=G.P[id];
+  if(part==='head'){
+    p.dead=true;flashHit(id,'head');sfx.hitHead();sfx.death();
+    log(`<span class="tag red">${p.name} 头部中弹，死亡</span>`);return;
+  }
+  if(part==='hand'){p.handInjured=true;sfx.hitHand();}
+  if(part==='body'){p.bodyInjured=true;sfx.hitBody();}
+  flashHit(id,part);
+  if(p.bleedParts.length===0){
+    p.bleedParts=[part];p.bleedBase=part==='hand'?300:180;
+    p.bleed=p.bleedBase;p.bleedStart=G.gameTime;
+  }else{
+    if(!p.bleedParts.includes(part))p.bleedParts.push(part);
+    p.bleed=Math.max(0,p.bleed-30);
+  }
+  if(p.bleed<=0){p.dead=true;log(`<span class="tag red">${p.name} 流血归零，死亡</span>`);}
+  else log(`${p.name} ${NAME[part]}中弹${p.bleedParts.length>1?'，通用流血-30秒':''}`);
+}
+function tickAdjust(){
+  if(G.phase!=='adjust'||G.over)return;
+  G.adjustLeft--;G.gameTime++;
+  ['A','B'].forEach(id=>{
+    const p=G.P[id];
+    if(p.pending){
+      p.pending.left--;
+      if(p.pending.left<=0){
+        if(p.pending.type==='reload'){p.bullets=2;p.actions.push({type:'reload'});}
+        else{applyBandage(id,p.pending.target);p.actions.push({type:'bandage',target:p.pending.target});}
+        p.pending=null;
+      }
+    }
+    if(p.bleedParts.length&&!p.dead){
+      p.bleed--;
+      if(p.bleed<=0){p.bleed=0;p.dead=true;log(`<span class="tag red">${p.name} 流血归零，死亡</span>`);}
+    }
+  });
+  if(G.P.A.dead||G.P.B.dead){endGame();return;}
+  if(G.adjustLeft<=5)sfx.tickUrgent();else if(G.adjustLeft<=10)sfx.tick();
+  if(G.gameTime%2===0&&(G.P.A.bleedParts.length||G.P.B.bleedParts.length))sfx.heartbeat();
+  if(G.adjustLeft<=0){['A','B'].forEach(id=>{if(!G.locked[id])G.locked[id]=true;});startSettlement();return;}
+  render();
+}
+function lockAction(){
+  if(G.phase!=='adjust'||G.locked[G.current])return;
+  if(AI_MODE&&G.current==='B')return;
+  G.locked[G.current]=true;sfx.lock();
+  const other=G.current==='A'?'B':'A';
+  if(!G.locked[other]){
+    if(AI_MODE&&other==='B'){
+      G.current='B';render();
+      setTimeout(aiAct,400);
+    }else{
+      G.current=other;render();showPrivacy(other);
+    }
+  }else startSettlement();
+}
+function showPrivacy(id){
+  if(AI_MODE&&id==='B')return;
+  const ov=$('#overlay');ov.className='show';
+  ov.innerHTML=`<h2>${G.P[id].name} 请操作</h2><div class="small">另一位玩家请回避屏幕</div><div class="btns"><button id="ready">准备好了</button></div>`;
+  $('#ready').onclick=()=>{ov.className='';ov.innerHTML='';};
+}
+function startSettlement(){
+  if(G.phase!=='adjust')return;
+  G.phase='start';G.settling=true;
+  ['A','B'].forEach(id=>{
+    const p=G.P[id];
+    if(p.pending){log(`${p.name} 未完成的延迟行动取消`);p.pending=null;}
+    p.dodges=p.actions.filter(a=>a.type==='dodge').map(a=>a.target);
+  });
+  const total=G.P.A.actions.length+G.P.B.actions.length;
+  G.startLeft=Math.min(14,Math.max(6,6+2*total));
+  if(G.P.A.actions.length>1||G.P.B.actions.length>1)G.startLeft=Math.max(12,G.startLeft);
+  log(`<span class="tag yellow">开始阶段 ${G.startLeft} 秒</span>`);
+  flashPhase('开始');sfx.phase();
+  render();
+  setTimeout(settleStep1,600);
+}
+function settleStep1(){
+  ['A','B'].forEach(id=>{
+    const p=G.P[id];
+    log(`${p.name} 预备：${p.actions.length?p.actions.map(actionText).join('、'):'无'}`);
+  });
+  render();setTimeout(settleStep2,800);
+}
+function settleStep2(){
+  const A=G.P.A,B=G.P.B;
+  const aShots=A.actions.filter(a=>a.type==='shoot');
+  const bShots=B.actions.filter(a=>a.type==='shoot');
+  let aInterrupted=0,bInterrupted=0;
+  if(!B.dodges.includes('hand')&&B.handInjured&&!A.handInjured){
+    aInterrupted=aShots.filter(s=>s.target==='hand').length;
+  }
+  if(!A.dodges.includes('hand')&&A.handInjured&&!B.handInjured){
+    bInterrupted=bShots.filter(s=>s.target==='hand').length;
+  }
+  log(`打断判定：A 被打断 ${Math.min(aInterrupted,bShots.length)} 次，B 被打断 ${Math.min(bInterrupted,aShots.length)} 次`);
+  A._interrupt=Math.min(aInterrupted,bShots.length);
+  B._interrupt=Math.min(bInterrupted,aShots.length);
+  render();setTimeout(settleStep3,800);
+}
+function settleStep3(){
+  const A=G.P.A,B=G.P.B;
+  const aShots=A.actions.filter(a=>a.type==='shoot');
+  const bShots=B.actions.filter(a=>a.type==='shoot');
+  aShots.forEach((s,i)=>{
+    lastOppTargets.push(s.target);
+    if(lastOppTargets.length>20)lastOppTargets.shift();
+    if(i<A._interrupt){log(`<span class="tag red">A 第${i+1}次开枪被打断</span>`);return;}
+    if(A.bullets<=0){log('A 没有子弹，空枪');return;}
+    A.bullets--;muzzleFlash('A');sfx.gunshot();
+    if(B.dodges.includes(s.target)){log(`B 闪避了${NAME[s.target]}，A 开枪无效`);return;}
+    hurt('B',s.target);
+  });
+  bShots.forEach((s,i)=>{
+    if(i<B._interrupt){log(`<span class="tag red">B 第${i+1}次开枪被打断</span>`);return;}
+    if(B.bullets<=0){log('B 没有子弹，空枪');return;}
+    B.bullets--;muzzleFlash('B');sfx.gunshot();
+    if(A.dodges.includes(s.target)){log(`A 闪避了${NAME[s.target]}，B 开枪无效`);return;}
+    hurt('A',s.target);
+  });
+  render();setTimeout(afterSettle,800);
+}
+function afterSettle(){
+  G.settling=false;
+  if(G.P.A.dead||G.P.B.dead){endGame();return;}
+  log('<span class="tag green">结算完成，2 秒后进入下一轮</span>');
+  G.startLeft=2;
+  render();
+}
+function tickStart(){
+  if(G.phase!=='start'||G.over)return;
+  G.startLeft--;G.gameTime++;
+  ['A','B'].forEach(id=>{
+    const p=G.P[id];
+    if(p.bleedParts.length&&!p.dead){
+      p.bleed--;
+      if(p.bleed<=0){p.bleed=0;p.dead=true;log(`<span class="tag red">${p.name} 流血归零，死亡</span>`);}
+    }
+  });
+  if(G.P.A.dead||G.P.B.dead){endGame();return;}
+  if(G.startLeft<=3)sfx.tickUrgent();
+  if(G.gameTime%2===0&&(G.P.A.bleedParts.length||G.P.B.bleedParts.length))sfx.heartbeat();
+  if(G.startLeft<=0&&!G.settling){nextRound();return;}
+  render();
+}
+function nextRound(){
+  if(G.over)return;
+  if(G.P.A.dead||G.P.B.dead){endGame();return;}
+  G.round++;G.phase='adjust';G.adjustLeft=30;G.current='A';
+  G.locked={A:false,B:false};G.settling=false;
+  ['A','B'].forEach(id=>{const p=G.P[id];p.actions=[];p.dodges=[];p.pending=null;});
+  log(`<span class="tag yellow">第 ${G.round} 回合，调整阶段</span>`);
+  flashPhase('调整');sfx.phase();
+  render();showPrivacy('A');
+}
+function endGame(){
+  G.over=true;G.phase='over';
+  const A=G.P.A,B=G.P.B;let result='平局';
+  if(A.dead&&!B.dead)result='玩家B 获胜';
+  if(B.dead&&!A.dead)result='玩家A 获胜';
+  if(A.dead&&B.dead)result='平局';
+  log(`<span class="tag red">游戏结束：${result}</span>`);
+  render();
+  const ov=$('#overlay');ov.className='show';
+  ov.innerHTML=`<h2>${result}</h2><div class="btns"><button id="restart">重新开始</button></div>`;
+  $('#restart').onclick=()=>location.reload();
+}
+function flashPhase(text){
+  const el=$('#phaseFlash');el.textContent=text;
+  el.classList.remove('show');void el.offsetWidth;el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'),720);
+}
+function aiChooseActions(){
+  const me=G.P.B,opp=G.P.A,actions=[];
+  if(me.pending)return actions;
+  const push=a=>{if(actions.length<2)actions.push(a);};
+
+  if(me.bleedParts.length&&me.bleed<=60){
+    const part=me.bleedParts[0];
+    if(!me.handInjured||G.adjustLeft>8)push({type:'bandage',target:part});
+  }
+
+  if(me.bullets===0&&actions.length<2&&(!me.handInjured||G.adjustLeft>8)){
+    if(!actions.some(a=>a.type==='reload'))push({type:'reload'});
+  }
+
+  const dodgeTargets=['head'];
+  if(!me.handInjured)dodgeTargets.push('hand');
+  if(!me.bodyInjured)dodgeTargets.push('body');
+
+  const count={head:0,hand:0,body:0};
+  lastOppTargets.slice(-6).forEach(t=>{if(count[t]!==undefined)count[t]++;});
+  const tendency=Object.keys(count).sort((a,b)=>count[b]-count[a])[0];
+
+  let wantDodge=opp.bullets>0&&!opp.dead&&Math.random()<0.55;
+
+  let guard=0;
+  while(actions.length<2&&guard++<10){
+    const shots=actions.filter(a=>a.type==='shoot').length;
+    const dodges=actions.filter(a=>a.type==='dodge').map(a=>a.target);
+    const canShootNow=me.bullets-shots>0;
+
+    if(opp.handInjured&&!me.handInjured&&canShootNow&&
+       !actions.some(a=>a.type==='shoot'&&a.target==='hand')){
+      actions.push({type:'shoot',target:'hand'});
+      continue;
+    }
+
+    if(wantDodge&&dodgeTargets.length){
+      const avail=dodgeTargets.filter(t=>!dodges.includes(t));
+      if(avail.length){
+        let t;
+        if(Math.random()<0.6&&avail.includes(tendency))t=tendency;
+        else t=avail[Math.floor(Math.random()*avail.length)];
+        actions.push({type:'dodge',target:t});
+        wantDodge=false;
+        continue;
+      }else wantDodge=false;
+    }
+
+    if(canShootNow){
+      const r=Math.random();
+      const target=r<0.45?'head':r<0.72?'hand':'body';
+      actions.push({type:'shoot',target});
+      continue;
+    }
+
+    if(me.bullets-shots<=0&&(!me.handInjured||G.adjustLeft>8)){
+      if(!actions.some(a=>a.type==='reload')){actions.push({type:'reload'});continue;}
+    }
+
+    const avail=dodgeTargets.filter(t=>!dodges.includes(t));
+    if(avail.length){
+      actions.push({type:'dodge',target:avail[Math.floor(Math.random()*avail.length)]});
+      continue;
+    }
+    break;
+  }
+  return actions.slice(0,2);
+}
+function aiAct(){
+  if(G.locked.B||G.over)return;
+  const actions=aiChooseActions();
+  log('<span class="tag">B（AI）思考中…</span>');
+  let i=0;
+  const step=()=>{
+    if(i>=actions.length){
+      G.locked.B=true;G.current='A';render();
+      setTimeout(startSettlement,300);return;
+    }
+    const a=actions[i++];doAction(a.type,a.target,'B');setTimeout(step,350);
+  };
+  setTimeout(step,300);
+}
+function showModeSelect(){
+  const ov=$('#overlay');ov.className='show';
+  ov.innerHTML=`<h2>选择模式</h2><div class="btns"><button id="pvp">双人同屏</button><button id="pve">人机对战</button></div>`;
+  $('#pvp').onclick=()=>{initAudio();AI_MODE=false;ov.className='';ov.innerHTML='';startGame();};
+  $('#pve').onclick=()=>{initAudio();AI_MODE=true;G.P.B.isAI=true;G.P.B.name='AI';ov.className='';ov.innerHTML='';startGame();};
+}
+function startGame(){
+  log('游戏开始。调整阶段 30 秒，双方轮流选择行动。');
+  render();showPrivacy('A');
+  G.timer=setInterval(tick,1000);
+}
+function tick(){if(G.over)return;if(G.phase==='adjust')tickAdjust();else if(G.phase==='start')tickStart();}
+function bindActions(){
+  document.querySelectorAll('#actions button').forEach(b=>{
+    b.onclick=()=>{
+      const act=b.dataset.act;
+      if(act==='lock'){lockAction();return;}
+      const p=G.P[G.current];
+      if(AI_MODE&&G.current==='B')return;
+      if(act==='shoot'){
+        chooseTarget('选择开枪部位',[{v:'head',t:'头'},{v:'hand',t:'手'},{v:'body',t:'身体'}],v=>doAction('shoot',v));
+      }else if(act==='dodge'){
+        const opts=[{v:'head',t:'头'}];
+        if(!p.handInjured)opts.push({v:'hand',t:'手'});
+        if(!p.bodyInjured)opts.push({v:'body',t:'身体'});
+        chooseTarget('选择闪避部位（未受伤）',opts,v=>doAction('dodge',v));
+      }else if(act==='reload'){doAction('reload');}
+      else if(act==='bandage'){
+        const opts=[];
+        if(p.handInjured)opts.push({v:'hand',t:'手'});
+        if(p.bodyInjured)opts.push({v:'body',t:'身体'});
+        chooseTarget('选择治疗部位',opts,v=>doAction('bandage',v));
+      }
+    };
+  });
+}
+bindActions();
+showModeSelect();
+</script>
+</body>
+</html>

@@ -195,7 +195,7 @@ const sfx={
   bandage(){noise(.3,.15,900);tone(520,.15,'sine',.1,.25,780);}
 };
 
-const G={phase:'adjust',round:1,adjustLeft:30,startLeft:10,current:'A',
+const G={phase:'adjust',round:1,adjustLeft:30,startLeft:10,current:'A',paused:false,
   locked:{A:false,B:false},gameTime:0,timer:null,settling:false,over:false,
   P:{A:mk('玩家A'),B:mk('玩家B')}};
 function mk(name){return{name,bullets:2,handInjured:false,bodyInjured:false,dead:false,
@@ -385,9 +385,10 @@ function lockAction(){
 }
 function showPrivacy(id){
   if(AI_MODE&&id==='B')return;
+  G.paused=true;
   const ov=$('#overlay');ov.className='show';
   ov.innerHTML=`<h2>${G.P[id].name} 请操作</h2><div class="small">另一位玩家请回避屏幕</div><div class="btns"><button id="ready">准备好了</button></div>`;
-  $('#ready').onclick=()=>{ov.className='';ov.innerHTML='';};
+  $('#ready').onclick=()=>{G.paused=false;ov.className='';ov.innerHTML='';};
 }
 function startSettlement(){
   if(G.phase!=='adjust')return;
@@ -599,7 +600,7 @@ function startGame(){
   render();showPrivacy('A');
   G.timer=setInterval(tick,1000);
 }
-function tick(){if(G.over)return;if(G.phase==='adjust')tickAdjust();else if(G.phase==='start')tickStart();}
+function tick(){if(G.over||G.paused)return;if(G.phase==='adjust')tickAdjust();else if(G.phase==='start')tickStart();}
 function bindActions(){
   document.querySelectorAll('#actions button').forEach(b=>{
     b.onclick=()=>{
